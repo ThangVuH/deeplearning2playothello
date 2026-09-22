@@ -1,9 +1,9 @@
+import os
 import numpy as np
 import matplotlib.pyplot as plt
 import matplotlib.animation as animation
 import sys
 import copy
-import matplotlib.pyplot as plt
 
 import torch
 from utile import get_legal_moves,is_legal_move,has_tile_to_flip,initialze_board
@@ -104,6 +104,14 @@ for g in [0,1]:
         conf['player2']= sys.argv[1]
         conf['player1']= sys.argv[2]    
 
+    # Checkpoints are TorchScript modules (see networks_00000.py's train_all):
+    # they embed their own code, so any player's model can be loaded here
+    # without importing that player's networks_[student_number].py.
+    model_player1 = torch.jit.load(conf['player1'],map_location=device)
+    model_player2 = torch.jit.load(conf['player2'],map_location=device)
+    model_player1.eval()
+    model_player2.eval()
+
     board_stat=initialze_board()
 
     moves_log=""
@@ -114,11 +122,7 @@ for g in [0,1]:
 
         NgBlackPsWhith=-1
         board_stats_seq.append(copy.copy(board_stat))
-        if torch.cuda.is_available():
-            model = torch.load(conf['player1'],weights_only=False)
-        else:
-            model = torch.load(conf['player1'],map_location=torch.device('cpu'),weights_only=False)
-        model.eval()
+        model = model_player1
 
         input_seq_boards=input_seq_generator(board_stats_seq,model.len_inpout_seq)
     	#if black is the current player the board should be multiplay by -1
@@ -147,11 +151,7 @@ for g in [0,1]:
 
         NgBlackPsWhith=+1
         board_stats_seq.append(copy.copy(board_stat))
-        if torch.cuda.is_available():
-            model = torch.load(conf['player2'],weights_only=False)
-        else:
-            model = torch.load(conf['player2'],map_location=torch.device('cpu'),weights_only=False)
-        model.eval()
+        model = model_player2
 
         input_seq_boards=input_seq_generator(board_stats_seq,model.len_inpout_seq)
         #if black is the current player the board should be multiplay by -1
@@ -198,5 +198,6 @@ for g in [0,1]:
                         interpolation='nearest')
         ims.append([im])
     ani = animation.ArtistAnimation(fig, ims, interval=50, blit=True,
-                                    repeat_delay=1000)   
+                                    repeat_delay=1000)
+    os.makedirs("games", exist_ok=True)
     ani.save(f"games/game_{g}.gif", writer='imagemagick', fps=0.8)

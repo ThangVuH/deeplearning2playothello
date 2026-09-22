@@ -45,7 +45,7 @@ class MLP(nn.Module):
         Returns:
         - torch.Tensor: Output probabilities after applying softmax.
         """
-        seq=np.squeeze(seq)
+        seq=seq.squeeze()
         if len(seq.shape)>2:
             seq=torch.flatten(seq, start_dim=1)
         else:
@@ -59,11 +59,10 @@ class MLP(nn.Module):
         if not os.path.exists(f"{self.path_save}"):
             os.mkdir(f"{self.path_save}")
         best_dev = 0.0
-        dev_epoch = 0
         notchange=0 # to manage earlystopping
         train_acc_list=[]
         dev_acc_list=[]
-        torch.autograd.set_detect_anomaly(True)
+        best_state_dict=None
         init_time=time.time()
         for epoch in range(1, num_epoch+1):
             start_time=time.time()
@@ -83,50 +82,54 @@ class MLP(nn.Module):
             last_training=time.time()-start_time
 
             self.eval()
-            
-            train_clas_rep=self.evalulate(train, device)
+
+            train_clas_rep=self.evaluate(train, device)
             acc_train=train_clas_rep["weighted avg"]["recall"]
             train_acc_list.append(acc_train)
-            
-            dev_clas_rep=self.evalulate(dev, device)
+
+            dev_clas_rep=self.evaluate(dev, device)
             acc_dev=dev_clas_rep["weighted avg"]["recall"]
             dev_acc_list.append(acc_dev)
-            
+
             last_prediction=time.time()-last_training-start_time
-            
+
             print(f"Accuracy Train:{round(100*acc_train,2)}%, Dev:{round(100*acc_dev,2)}% ;",
                   f"Time:{round(time.time()-init_time)}",
                   f"(last_train:{round(last_training)}sec, last_pred:{round(last_prediction)}sec)")
 
             if acc_dev > best_dev or best_dev == 0.0:
                 notchange=0
-                
-                torch.save(self, self.path_save + '/model_' + str(epoch) + '.pt')
+
+                best_state_dict={k: v.detach().clone() for k, v in self.state_dict().items()}
+                # TorchScript embeds the model's code together with its weights,
+                # so the checkpoint is self-contained: it can be reloaded (e.g. by
+                # game.py for a league match) without importing this class.
+                torch.jit.script(self).save(self.path_save + '/model_' + str(epoch) + '.pt')
                 best_dev = acc_dev
                 best_epoch = epoch
             else:
                 notchange+=1
                 if notchange>self.earlyStopping:
                     break
-                
+
             self.train()
-            
+
             print("*"*15,f"The best score on DEV {best_epoch} :{round(100*best_dev,3)}%")
 
-        self = torch.load(self.path_save + '/model_' + str(best_epoch) + '.pt',weights_only=False)
+        self.load_state_dict(best_state_dict)
         self.eval()
-        _clas_rep = self.evalulate(dev, device)
+        _clas_rep = self.evaluate(dev, device)
         print(f"Recalculing the best DEV: WAcc : {100*_clas_rep['weighted avg']['recall']}%")
 
-        
+
         return best_epoch
-    
-    
-    def evalulate(self,test_loader, device):
-        
+
+
+    def evaluate(self,test_loader, device):
+
         all_predicts=[]
         all_targets=[]
-        
+
         for data, target,_ in tqdm(test_loader):
             output = self(data.float().to(device))
             predicted=output.argmax(dim=-1).cpu().detach().numpy()
@@ -140,7 +143,6 @@ class MLP(nn.Module):
                                       zero_division=1,
                                       digits=4,
                                       output_dict=True)
-        perf_rep=classification_report(all_targets,all_predicts,zero_division=1,digits=4,output_dict=True)
         
         return perf_rep
     
@@ -183,7 +185,7 @@ class LSTMs(nn.Module):
         Returns:
         - torch.Tensor: Output probabilities after applying softmax.
         """
-        seq=np.squeeze(seq)
+        seq=seq.squeeze()
         if len(seq.shape)>3:
             seq=torch.flatten(seq, start_dim=2)
         else:
@@ -203,7 +205,7 @@ class LSTMs(nn.Module):
         else:
             # Prediction phase where input is a single seq
             outp = self.hidden2output(lstm_out[-1,:])
-            outp = F.softmax(outp).squeeze()
+            outp = F.softmax(outp, dim=-1).squeeze()
         
         return outp
     
@@ -211,11 +213,10 @@ class LSTMs(nn.Module):
         if not os.path.exists(f"{self.path_save}"):
             os.mkdir(f"{self.path_save}")
         best_dev = 0.0
-        dev_epoch = 0
         notchange=0
         train_acc_list=[]
         dev_acc_list=[]
-        torch.autograd.set_detect_anomaly(True)
+        best_state_dict=None
         init_time=time.time()
         for epoch in range(1, num_epoch+1):
             start_time=time.time()
@@ -235,50 +236,54 @@ class LSTMs(nn.Module):
             last_training=time.time()-start_time
 
             self.eval()
-            
-            train_clas_rep=self.evalulate(train, device)
+
+            train_clas_rep=self.evaluate(train, device)
             acc_train=train_clas_rep["weighted avg"]["recall"]
             train_acc_list.append(acc_train)
-            
-            dev_clas_rep=self.evalulate(dev, device)
+
+            dev_clas_rep=self.evaluate(dev, device)
             acc_dev=dev_clas_rep["weighted avg"]["recall"]
             dev_acc_list.append(acc_dev)
-            
+
             last_prediction=time.time()-last_training-start_time
-            
+
             print(f"Accuracy Train:{round(100*acc_train,2)}%, Dev:{round(100*acc_dev,2)}% ;",
                   f"Time:{round(time.time()-init_time)}",
                   f"(last_train:{round(last_training)}, last_pred:{round(last_prediction)})")
 
             if acc_dev > best_dev or best_dev == 0.0:
                 notchange=0
-                
-                torch.save(self, self.path_save + '/model_' + str(epoch) + '.pt')
+
+                best_state_dict={k: v.detach().clone() for k, v in self.state_dict().items()}
+                # TorchScript embeds the model's code together with its weights,
+                # so the checkpoint is self-contained: it can be reloaded (e.g. by
+                # game.py for a league match) without importing this class.
+                torch.jit.script(self).save(self.path_save + '/model_' + str(epoch) + '.pt')
                 best_dev = acc_dev
                 best_epoch = epoch
             else:
                 notchange+=1
                 if notchange>self.earlyStopping:
                     break
-                
+
             self.train()
-            
+
             print("*"*15,f"The best score on DEV {best_epoch} :{round(100*best_dev,3)}%")
 
-        self = torch.load(self.path_save + '/model_' + str(best_epoch) + '.pt',weights_only=False)
+        self.load_state_dict(best_state_dict)
         self.eval()
-        _clas_rep = self.evalulate(dev, device)
+        _clas_rep = self.evaluate(dev, device)
         print(f"Recalculing the best DEV: WAcc : {100*_clas_rep['weighted avg']['recall']}%")
 
-        
+
         return best_epoch
-    
-    
-    def evalulate(self,test_loader, device):
-        
+
+
+    def evaluate(self,test_loader, device):
+
         all_predicts=[]
         all_targets=[]
-        
+
         for data, target_array,lengths in tqdm(test_loader):
             output = self(data.float().to(device))
             predicted=output.argmax(dim=-1).cpu().clone().detach().numpy()
@@ -292,7 +297,6 @@ class LSTMs(nn.Module):
                                       zero_division=1,
                                       digits=4,
                                       output_dict=True)
-        perf_rep=classification_report(all_targets,all_predicts,zero_division=1,digits=4,output_dict=True)
         
         return perf_rep
             

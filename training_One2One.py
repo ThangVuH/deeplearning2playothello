@@ -21,7 +21,7 @@ dataset_conf={}
 dataset_conf["filelist"]="train.txt"
 #len_samples is 1 for one2one but it can be more than 1 for seq2one modeling
 dataset_conf["len_samples"]=len_samples
-dataset_conf["path_dataset"]="../dataset/"
+dataset_conf["path_dataset"]="../dataset/othello_games.h5"
 dataset_conf['batch_size']=1000
 
 print("Training Dataste ... ")
@@ -33,7 +33,7 @@ dataset_conf={}
 dataset_conf["filelist"]="dev.txt"
 #len_samples is 1 for one2one but it can be more than 1 for seq2one modeling
 dataset_conf["len_samples"]=len_samples
-dataset_conf["path_dataset"]="../dataset/"
+dataset_conf["path_dataset"]="../dataset/othello_games.h5"
 dataset_conf['batch_size']=1000
 
 print("Development Dataste ... ")
@@ -65,7 +65,7 @@ best_epoch=model.train_all(trainSet,
 
 # model = torch.load(conf["path_save"] + '/model_2.pt')
 # model.eval()
-# train_clas_rep=model.evalulate(trainSet, device)
+# train_clas_rep=model.evaluate(trainSet, device)
 # acc_train=train_clas_rep["weighted avg"]["recall"]
 # print(f"Accuracy Train:{round(100*acc_train,2)}%")
 
