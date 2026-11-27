@@ -21,3 +21,53 @@ This package contains files as follows:
 - **build_dataset.py**: Utility that consolidates a directory of one-file-per-game `.h5` logs into the single `.h5` file `data.py` expects, so a dataset build no longer has to open thousands of small files.
 - **game.py**: This code is used for playing the Othello game between two models. The game will be run twice with different colors for each player (different starting player), and it generates a GIF file as the log of each game. Player checkpoints are loaded with `torch.jit.load`.
 - **utile.py**: This file contains functions that will be used as the rules and different steps of the games.
+
+## How to run
+
+All commands are run from inside the `deeplearning2playothello/` directory.
+
+### 1. Build the dataset (once)
+
+`data.py` reads one consolidated `.h5` file. Build it from the directory of per-game files:
+
+```bash
+python build_dataset.py ../dataset ../dataset/othello_games.h5
+```
+
+### 2. Train a model
+
+```bash
+python training_One2One.py     # MLP, one board -> one move
+python training_Many2One.py    # LSTM, sequence of boards -> one move
+```
+
+Each improved checkpoint is saved as a TorchScript file `save_models_<MODEL>/model_<epoch>.pt` (for example `save_models_MLP/model_5.pt`).
+
+### 3. Play a game between two models
+
+```bash
+python game.py <path_to_player1.pt> <path_to_player2.pt>
+```
+
+Example:
+
+```bash
+python game.py save_models_MLP/model_5.pt save_models_LSTM/model_9.pt
+```
+
+Two games are played so that each model plays once as Black (Black always starts). Moves are printed in the terminal, the winner and its margin are printed at the end of each game, and the games are saved as `games/game_0.gif` and `games/game_1.gif` (the GIF export needs ImageMagick installed). You can play a model against itself, or against a classmate's checkpoint: no code from their `networks_*.py` file is needed.
+
+### 4. Run a league between several models
+
+Put every checkpoint in one directory, named `model_<student_number>.pt`, then run:
+
+```bash
+python ENSIM_champions_league.py <models_dir>/ [group]
+```
+
+Note the trailing `/` on the directory. Every pair of models plays both colours, and the final ranking is printed. `group` is optional (default `all`) and only matters when a `../students_num.csv` roster exists.
+
+## Project rules
+
+1. **No pretrained Othello models.** You may not use any model, weights, or checkpoint that was already trained to play Othello/Reversi (or trained on Othello game data), wherever it comes from (Hugging Face, GitHub, papers, other students, ...). Pretrained models that are task-agnostic or trained on another domain (for example ImageNet CNNs/ViTs or general-purpose language/sequence models) are allowed, as long as you fine-tune them yourself on the provided data. Say in your report which pretrained model you used and where it came from.
+2. **Model size limit: 50M parameters.** The final model you submit (pretrained backbone + your own layers, frozen and trainable parameters together) must have at most **50 million parameters** (about 200 MB as a float32 checkpoint). Report the parameter count of every model you submit.
