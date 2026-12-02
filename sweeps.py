@@ -17,10 +17,13 @@ def C(group, name, **kw):
 MLP = dict(model="mlp", L=1, model_kw=dict(hidden=(256, 256), dropout=0.1))
 
 def g0():   # baselines exactly as provided (no shuffle, bs 1000, all train games), capped epochs
-    kw = dict(frac=1.0, batch_size=1000, shuffle=False, epochs=30, patience=5)
-    return [C("g0", "baseline_mlp", model="baseline_mlp", L=1, lr=1e-3, notes="provided MLP", **kw),
-            C("g0", "baseline_lstm", model="baseline_lstm", L=5, lr=5e-3, model_kw=dict(hidden=128),
-              notes="provided LSTM", **kw)]
+    kw = dict(frac=1.0, batch_size=1000, shuffle=False, epochs=100, patience=10)
+    lstm = dict(model="baseline_lstm", L=5, lr=5e-3, model_kw=dict(hidden=128))
+    return [C("g0", "provided_pipeline_mlp", model="baseline_mlp", L=1, lr=1e-3, legacy=True,
+              notes="provided MLP + provided data.py semantics", **kw),
+            C("g0", "provided_pipeline_lstm", legacy=True, notes="provided LSTM + provided data.py semantics", **lstm, **kw),
+            C("g0", "baseline_mlp", model="baseline_mlp", L=1, lr=1e-3, notes="provided MLP, corrected data", **kw),
+            C("g0", "baseline_lstm", notes="provided LSTM, corrected data", **lstm, **kw)]
 
 def g1():   # data usage: winner-only vs all moves, shuffling, amount of data
     out = [C("g1", "winner_noshuffle", shuffle=False, **MLP),
@@ -84,13 +87,28 @@ def g9():   # pretrained ImageNet ResNet18 (stages kept at 8x8) vs same architec
     return [C("g9", "pretrained_s1", epochs=6, **m(True, 1)), C("g9", "scratch_s1", epochs=6, **m(False, 1)),
             C("g9", "pretrained_s2", epochs=6, **m(True, 2)), C("g9", "scratch_s2", epochs=6, **m(False, 2))]
 
+def g6b():  # confirm learning rate / depth for the CNN family on history L=2 (cheap, 30% data)
+    def m(ch, bl): return dict(model="cnn", L=2, model_kw=dict(channels=ch, blocks=bl))
+    return [C("g6b", f"c32b4_L2_lr{lr:g}", lr=lr, **m(32, 4)) for lr in (1e-3, 3e-3, 1e-2)] + \
+           [C("g6b", "c64b4_L2_lr3e-3", lr=3e-3, **m(64, 4))]
+
+def g11():  # seed repeats of the key comparisons -> noise level (differences below ~1 point are not significant)
+    out = []
+    for sd in (1, 2):
+        out += [C("g11", f"mlp_adam_s{sd}", seed=sd, **MLP),
+                C("g11", f"mlp_sgd0.1_s{sd}", seed=sd, optimizer="sgd", lr=1e-1, **MLP),
+                C("g11", f"cnn_c32b2_L1_s{sd}", seed=sd, model="cnn", L=1, model_kw=dict(channels=32, blocks=2)),
+                C("g11", f"mlp_planes_s{sd}", seed=sd, model="mlp", L=1, model_kw=dict(hidden=(512, 512), planes=True))]
+    return out
+
 # ---- edit after the sweeps: best architecture found (used by g10 and the final run)
-BEST = dict(model="cnn", L=2, model_kw=dict(channels=32, blocks=4), optimizer="adam", lr=1e-3, batch_size=256)
+# BEST = dict(model="cnn", L=2, model_kw=dict(channels=32, blocks=4), optimizer="adam", lr=1e-2, batch_size=256)   # set lr from g6b
+BEST = dict(model="cnn", L=2, model_kw=dict(channels=128, blocks=8), optimizer="adam", lr=3e-3, batch_size=256)     # (Safe & Fast) - ~2.3M parameters (~9 MB)
 
 def g10():  # augmentation (random symmetry) + all-data on the best model, more data
-    return [C("g10", "best_base", frac=1.0, **BEST), C("g10", "best_aug", frac=1.0, aug=True, **BEST),
-            C("g10", "best_all", frac=1.0, train_mode="all", **BEST),
-            C("g10", "best_all_aug", frac=1.0, train_mode="all", aug=True, **BEST)]
+    k = dict(frac=1.0, epochs=150, patience=4, **BEST)
+    return [C("g10", "best_base", **k), C("g10", "best_aug", aug=True, **k),
+            C("g10", "best_all", train_mode="all", **k), C("g10", "best_all_aug", train_mode="all", aug=True, **k)]
 
 def final(epochs, extra=(), name="final", **over):
     """Retrain best config on train+dev (+self-play) for a FIXED number of epochs, evaluate once on test."""
@@ -98,8 +116,8 @@ def final(epochs, extra=(), name="final", **over):
             extra=list(extra), **{**BEST, **over})
     return [cfg]
 
-GROUPS = dict(g0=g0, g1=g1, g2=g2, g3=g3, g4=g4, g5=g5, g6=g6, g7=g7, g8=g8, g9=g9, g10=g10)
-ORDER = ["g0", "g1", "g2", "g3", "g4", "g5", "g6", "g7", "g8", "g9", "g10"]
+GROUPS = dict(g0=g0, g1=g1, g2=g2, g3=g3, g4=g4, g5=g5, g6=g6, g6b=g6b, g7=g7, g8=g8, g9=g9, g10=g10, g11=g11)
+ORDER = ["g0", "g1", "g2", "g3", "g4", "g5", "g6", "g6b", "g7", "g8", "g9", "g11", "g10"]
 
 
 def run(*names):
