@@ -6,7 +6,6 @@
 import os, hashlib
 import numpy as np
 from tqdm import tqdm
-# import h5py
 from othello_core import start_board, apply_move
 
 H5_PATH = "../dataset/othello_games.h5"
@@ -51,7 +50,7 @@ def get_games(tag):
         return _mem[tag]
     import h5py
     names = splits()[tag]
-    key = hashlib.md5(",".join(names).encode()).hexdigest()[:8]
+    key = hashlib.md5(",".join(names).encode()).hexdigest()[:8] + "_v2"   # v2: colours converted to game.py convention
     path = os.path.join(CACHE, f"{tag}_{key}.npz")
     if os.path.exists(path):
         z = np.load(path)
@@ -67,7 +66,9 @@ def get_games(tag):
                     continue
                 boards.append(g[0].astype(np.int8))
                 moves.append(g[1].reshape(60, 64).argmax(1).astype(np.int16))
-        boards, moves = np.stack(boards), np.stack(moves)
+        # The dataset stores the FIRST mover as +1 (start board = -initialze_board()).
+        # game.py / utile.py use black(first)=-1, so convert: sim = -data.
+        boards, moves = -np.stack(boards), np.stack(moves)
         out = (boards, moves, black_wins_from_games(boards, moves))
         os.makedirs(CACHE, exist_ok=True)
         np.savez_compressed(path, boards=out[0], moves=out[1], bw=out[2])
@@ -88,8 +89,11 @@ def load_selfplay(path):
     return (z["boards"], z["moves"], z["black_wins"])
 
 
-def build_samples(boards, moves, black_wins, L, mode="winner"):
+def build_samples(boards, moves, black_wins, L, mode="winner", legacy=False):
     """-> X (M,L,8,8) int8 in 'white-to-move' frame, y (M,) int64 flat move index."""
+    if legacy:   # replicate the provided data.py (see check_data.py [5]): other player's plies, opposite frame
+        X, y = build_samples(boards, moves, ~black_wins, L, mode)
+        return -X, y
     N, T = moves.shape
     pad = np.broadcast_to(start_board(), (N, L - 1, 8, 8))
     padded = np.concatenate([pad, boards], axis=1)

@@ -17,7 +17,8 @@ DEFAULT = dict(model="mlp", model_kw={}, L=1, optimizer="adam", lr=1e-3, wd=0.0,
                train_mode="winner",      # 'winner' (provided baseline) | 'all'
                frac=0.3,                 # fraction of the training GAMES used
                extra=[],                 # self-play .npz files appended to the training games
-               shuffle=True, aug=False,  # aug = random dihedral symmetry per batch
+               shuffle=True, aug=False, legacy=False,   # legacy = provided data.py pipeline
+                # aug = random dihedral symmetry per batch
                seed=0, train_on_dev=False, eval_test=False, save=True,
                group="", notes="", exp_id=None, ckpt_dir="ckpt")
 
@@ -39,9 +40,9 @@ def _train_loss(model, x, y):
 
 
 class EvalSet:
-    def __init__(self, X, y):
+    def __init__(self, X, y, player=1):
         self.X, self.y = torch.from_numpy(X), torch.from_numpy(y)
-        self.mask = torch.from_numpy(legal_mask(X[:, -1], 1).reshape(len(y), 64))
+        self.mask = torch.from_numpy(legal_mask(X[:, -1], player).reshape(len(y), 64))
         self.label_legal = self.mask.gather(1, self.y[:, None]).float().mean().item()
 
 
@@ -63,11 +64,11 @@ def evaluate(model, S, bs=4096):
 
 
 _eval_cache = {}
-def eval_set(tag, L, mode="winner"):
-    k = (tag, L, mode)
+def eval_set(tag, L, mode="winner", legacy=False):
+    k = (tag, L, mode, legacy)
     if k not in _eval_cache:
-        X, y = od.build_samples(*od.get_games(tag), L, mode)
-        _eval_cache[k] = EvalSet(X, y)
+        X, y = od.build_samples(*od.get_games(tag), L, mode, legacy=legacy)
+        _eval_cache[k] = EvalSet(X, y, -1 if legacy else 1)
     return _eval_cache[k]
 
 
@@ -98,12 +99,12 @@ def train_one(cfg):
     set_seed(cfg["seed"]); reset_curve(exp_id)
     L = cfg["L"]
 
-    Xn, yn = od.build_samples(*training_games(cfg), L, cfg["train_mode"])
+    Xn, yn = od.build_samples(*training_games(cfg), L, cfg["train_mode"], legacy=cfg["legacy"])
     Xtr, ytr = torch.from_numpy(Xn), torch.from_numpy(yn)
     N = len(ytr)
     sub = np.random.RandomState(1).permutation(N)[:20000]            # train-metric subset
-    tr_eval = EvalSet(Xn[sub], yn[sub])
-    dev = None if cfg["train_on_dev"] else eval_set("dev", L)
+    tr_eval = EvalSet(Xn[sub], yn[sub], -1 if cfg["legacy"] else 1)
+    dev = None if cfg["train_on_dev"] else eval_set("dev", L, "winner", cfg["legacy"])
     if dev is not None:
         print(f"[{exp_id}] train samples {N} | dev {len(dev.y)} | dev labels legal: {dev.label_legal:.4f}")
 
@@ -170,7 +171,7 @@ def train_one(cfg):
                dev_acc_masked=row_best.get("dev_acc_masked", ""), dev_legal_ratio=row_best.get("dev_legal", ""),
                time_s=round(time.time() - t0), sec_per_epoch=round((time.time() - t0) / max(ep, 1), 1), notes=notes)
     if cfg["eval_test"]:
-        te = evaluate(model, eval_set("test", L))
+        te = evaluate(model, eval_set("test", L, "winner", cfg["legacy"]))
         out.update(test_acc=te["acc"], test_acc_masked=te["acc_masked"], test_legal_ratio=te["legal"])
     if cfg["save"]:
         os.makedirs(cfg["ckpt_dir"], exist_ok=True)
