@@ -1,4 +1,5 @@
 
+
 import h5py
 import numpy as np
 import torch
@@ -7,36 +8,18 @@ from torch.utils.data import Dataset
 
 
 class OthelloAllMovesDataset(Dataset):
-    """
-    Uses every move from every complete game.
 
-    Input:
-        Board state from current player's perspective.
-
-    Target:
-        Actual move played (0-63).
-
-    The original data.py remains unchanged.
-    """
-
-    def __init__(
-        self,
-        h5_path,
-        game_list,
-        augment=False
-    ):
+    def __init__(self, h5_path, game_list, augment=False):
 
         self.h5_path = h5_path
         self.augment = augment
+        self.samples = []
 
         with open(game_list, "r") as f:
             self.game_names = [
                 line.strip().replace(".h5", "")
-                for line in f
-                if line.strip()
+                for line in f if line.strip()
             ]
-
-        self.samples = []
 
         with h5py.File(self.h5_path, "r") as h5:
 
@@ -49,13 +32,17 @@ class OthelloAllMovesDataset(Dataset):
 
                 for t in range(60):
 
-                    # Black plays at even indices.
-                    # White plays at odd indices.
-                    player = 1 if t % 2 == 0 else -1
+                    # Black = -1, White = +1
+                    # Black plays first.
+                    perspective = -1 if t % 2 == 0 else 1
 
-                    # Normalize from current player's perspective.
-                    board = boards[t].astype(np.float32) * player
+                    # Normalize current player's perspective.
+                    board = (
+                        boards[t].astype(np.float32)
+                        * perspective
+                    )
 
+                    # Convert 8x8 move map into class 0-63.
                     target = int(np.argmax(moves[t]))
 
                     self.samples.append((board, target))
@@ -76,7 +63,6 @@ class OthelloAllMovesDataset(Dataset):
 
         if self.augment:
 
-            # Randomly apply one of the 8 board symmetries.
             rotation = np.random.randint(4)
             board = np.rot90(board, rotation)
 
@@ -99,3 +85,4 @@ class OthelloAllMovesDataset(Dataset):
         target = torch.tensor(target, dtype=torch.long)
 
         return board, target
+

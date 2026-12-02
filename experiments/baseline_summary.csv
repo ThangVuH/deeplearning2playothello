@@ -1,0 +1,3 @@
+experiment_id,model,dataset,train_samples,dev_samples,parameters,best_dev_accuracy_percent,training_time_seconds
+BASELINE_MLP_ORIGINAL,MLP,Original - 30 moves per game,180030,30000,33088,15.4367,447
+BASELINE_LSTM_ORIGINAL,LSTM,Original - 30 moves per game,180030,30000,107584,22.7633,1171
