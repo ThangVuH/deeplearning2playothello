@@ -89,7 +89,7 @@ def g9():   # pretrained ImageNet ResNet18 (stages kept at 8x8) vs same architec
 
 def g6b():  # confirm learning rate / depth for the CNN family on history L=2 (cheap, 30% data)
     def m(ch, bl): return dict(model="cnn", L=2, model_kw=dict(channels=ch, blocks=bl))
-    return [C("g6b", f"c32b4_L2_lr{lr:g}", lr=lr, **m(32, 4)) for lr in (1e-3, 3e-3, 1e-2)] + \
+    return [C("g6b", f"c32b4_L2_lr{lr:g}", lr=lr, **m(32, 4)) for lr in (1e-3, 3e-3, 0)] + \
            [C("g6b", "c64b4_L2_lr3e-3", lr=3e-3, **m(64, 4))]
 
 def g11():  # seed repeats of the key comparisons -> noise level (differences below ~1 point are not significant)
@@ -102,11 +102,13 @@ def g11():  # seed repeats of the key comparisons -> noise level (differences be
     return out
 
 # ---- edit after the sweeps: best architecture found (used by g10 and the final run)
-# BEST = dict(model="cnn", L=2, model_kw=dict(channels=32, blocks=4), optimizer="adam", lr=1e-2, batch_size=256)   # set lr from g6b
-BEST = dict(model="cnn", L=2, model_kw=dict(channels=128, blocks=8), optimizer="adam", lr=3e-3, batch_size=256)     # (Safe & Fast) - ~2.3M parameters (~9 MB)
+BEST = dict(model="cnn", L=2, model_kw=dict(channels=32, blocks=4), optimizer="adam", lr=1e-2, batch_size=256)   # set lr from g6b
+# BEST = dict(model="cnn", L=2, model_kw=dict(channels=64, blocks=4), optimizer="adam", lr=1e-2, batch_size=256)   # set lr from g6b
+# BEST = dict(model="cnn", L=2, model_kw=dict(channels=128, blocks=8), optimizer="adam", lr=3e-3, batch_size=256)     # (Safe & Fast) - ~2.3M parameters (~9 MB)
+# BEST_256 = dict(model="cnn", L=2, model_kw=dict(channels=256, blocks=6), optimizer="adam", lr=1e-3, batch_size=256) # (Right below the limit) - ~7.1M parameters (~28 MB)
 
 def g10():  # augmentation (random symmetry) + all-data on the best model, more data
-    k = dict(frac=1.0, epochs=150, patience=4, **BEST)
+    k = dict(frac=1.0, epochs=15, patience=4, **BEST)
     return [C("g10", "best_base", **k), C("g10", "best_aug", aug=True, **k),
             C("g10", "best_all", train_mode="all", **k), C("g10", "best_all_aug", train_mode="all", aug=True, **k)]
 
